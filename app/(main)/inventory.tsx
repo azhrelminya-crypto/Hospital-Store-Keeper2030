@@ -47,7 +47,7 @@ export default function InventoryScreen() {
   const handleDelete = (id: string, name: string) => {
     if (Platform.OS === "web") {
       if (confirm(t.inventory.deleteConfirm)) {
-        deleteItem(id);
+        deleteItem(id).catch(console.error);
       }
     } else {
       Alert.alert(t.inventory.deleteItem, t.inventory.deleteConfirm, [
@@ -57,7 +57,7 @@ export default function InventoryScreen() {
           style: "destructive",
           onPress: () => {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            deleteItem(id);
+            deleteItem(id).catch(console.error);
           },
         },
       ]);

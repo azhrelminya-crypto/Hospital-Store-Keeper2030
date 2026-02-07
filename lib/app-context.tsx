@@ -1,12 +1,15 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from "react";
+import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode, useCallback } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { I18nManager } from "react-native";
 import { getTranslations, isRTL, type Language, type TranslationKeys } from "./i18n";
+import { apiRequest, getApiUrl } from "./query-client";
+import { fetch } from "expo/fetch";
 
 export type UserRole = "admin" | "warehouse_manager" | "storekeeper" | "user";
 export type ThemeMode = "light" | "dark";
 
 export interface User {
+  id: string;
   username: string;
   role: UserRole;
   displayName: string;
@@ -31,13 +34,13 @@ export interface ActivityLog {
   id: string;
   action: string;
   itemName: string;
-  user: string;
+  userName: string;
   timestamp: string;
 }
 
 interface AppContextValue {
   user: User | null;
-  login: (username: string, password: string, role: UserRole) => boolean;
+  login: (username: string, password: string, role: UserRole) => Promise<boolean>;
   logout: () => void;
   language: Language;
   setLanguage: (lang: Language) => void;
@@ -46,14 +49,15 @@ interface AppContextValue {
   t: TranslationKeys;
   rtl: boolean;
   items: InventoryItem[];
-  addItem: (item: Omit<InventoryItem, "id" | "createdAt" | "updatedAt">) => void;
-  updateItem: (id: string, item: Partial<InventoryItem>) => void;
-  deleteItem: (id: string) => void;
+  addItem: (item: Omit<InventoryItem, "id" | "createdAt" | "updatedAt">) => Promise<void>;
+  updateItem: (id: string, item: Partial<InventoryItem>) => Promise<void>;
+  deleteItem: (id: string) => Promise<void>;
   activityLog: ActivityLog[];
   canEdit: boolean;
   canDelete: boolean;
   canAdd: boolean;
   isLoading: boolean;
+  refreshData: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -62,131 +66,7 @@ const STORAGE_KEYS = {
   USER: "@wms_user",
   LANGUAGE: "@wms_language",
   THEME: "@wms_theme",
-  ITEMS: "@wms_items",
-  ACTIVITY: "@wms_activity",
 };
-
-const DEFAULT_USERS: Record<string, { password: string; displayName: string }> = {
-  admin: { password: "admin123", displayName: "Administrator" },
-  manager: { password: "manager123", displayName: "Warehouse Manager" },
-  keeper: { password: "keeper123", displayName: "Store Keeper" },
-  user: { password: "user123", displayName: "Staff User" },
-};
-
-const SEED_ITEMS: InventoryItem[] = [
-  {
-    id: "1",
-    name: "Surgical Gloves (Latex)",
-    nameAr: "قفازات جراحية (لاتكس)",
-    category: "supplies",
-    quantity: 250,
-    unit: "boxes",
-    minStock: 100,
-    location: "Shelf A-1",
-    supplier: "MedSupply Co.",
-    notes: "",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: "2",
-    name: "Paracetamol 500mg",
-    nameAr: "باراسيتامول 500 ملغ",
-    category: "medicine",
-    quantity: 45,
-    unit: "boxes",
-    minStock: 50,
-    location: "Shelf B-3",
-    supplier: "PharmaCorp",
-    notes: "Reorder needed",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: "3",
-    name: "IV Drip Set",
-    nameAr: "مجموعة تنقيط وريدي",
-    category: "equipment",
-    quantity: 0,
-    unit: "sets",
-    minStock: 20,
-    location: "Shelf C-2",
-    supplier: "HealthTech Ltd.",
-    notes: "Urgent restock",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: "4",
-    name: "Cotton Bandage Rolls",
-    nameAr: "لفات ضمادات قطنية",
-    category: "consumables",
-    quantity: 180,
-    unit: "rolls",
-    minStock: 50,
-    location: "Shelf A-4",
-    supplier: "MedSupply Co.",
-    notes: "",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: "5",
-    name: "Surgical Scissors",
-    nameAr: "مقص جراحي",
-    category: "instruments",
-    quantity: 12,
-    unit: "pieces",
-    minStock: 10,
-    location: "Shelf D-1",
-    supplier: "SurgEquip",
-    notes: "",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: "6",
-    name: "Ethanol 70%",
-    nameAr: "إيثانول 70%",
-    category: "chemicals",
-    quantity: 8,
-    unit: "liters",
-    minStock: 15,
-    location: "Shelf E-2",
-    supplier: "ChemWorld",
-    notes: "Handle with care",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: "7",
-    name: "Syringe 5ml",
-    nameAr: "محقنة 5 مل",
-    category: "consumables",
-    quantity: 500,
-    unit: "pieces",
-    minStock: 200,
-    location: "Shelf A-2",
-    supplier: "MedSupply Co.",
-    notes: "",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: "8",
-    name: "Blood Pressure Monitor",
-    nameAr: "جهاز قياس ضغط الدم",
-    category: "equipment",
-    quantity: 5,
-    unit: "pieces",
-    minStock: 3,
-    location: "Shelf D-3",
-    supplier: "HealthTech Ltd.",
-    notes: "",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-];
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -196,47 +76,78 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [activityLog, setActivityLog] = useState<ActivityLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
+  const fetchItems = useCallback(async () => {
+    try {
+      const baseUrl = getApiUrl();
+      const res = await fetch(new URL("/api/inventory", baseUrl).toString());
+      if (res.ok) {
+        const data = await res.json();
+        setItems(data);
+      }
+    } catch (e) {
+      console.error("Failed to fetch inventory", e);
+    }
+  }, []);
+
+  const fetchActivity = useCallback(async () => {
+    try {
+      const baseUrl = getApiUrl();
+      const res = await fetch(new URL("/api/activity", baseUrl).toString());
+      if (res.ok) {
+        const data = await res.json();
+        setActivityLog(data);
+      }
+    } catch (e) {
+      console.error("Failed to fetch activity", e);
+    }
+  }, []);
+
+  const refreshData = useCallback(async () => {
+    await Promise.all([fetchItems(), fetchActivity()]);
+  }, [fetchItems, fetchActivity]);
+
   useEffect(() => {
     loadPreferences();
   }, []);
 
   async function loadPreferences() {
     try {
-      const [savedUser, savedLang, savedTheme, savedItems, savedActivity] = await Promise.all([
+      const [savedUser, savedLang, savedTheme] = await Promise.all([
         AsyncStorage.getItem(STORAGE_KEYS.USER),
         AsyncStorage.getItem(STORAGE_KEYS.LANGUAGE),
         AsyncStorage.getItem(STORAGE_KEYS.THEME),
-        AsyncStorage.getItem(STORAGE_KEYS.ITEMS),
-        AsyncStorage.getItem(STORAGE_KEYS.ACTIVITY),
       ]);
 
       if (savedUser) setUser(JSON.parse(savedUser));
       if (savedLang) setLanguageState(savedLang as Language);
       if (savedTheme) setThemeState(savedTheme as ThemeMode);
-      if (savedItems) {
-        setItems(JSON.parse(savedItems));
-      } else {
-        setItems(SEED_ITEMS);
-        await AsyncStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(SEED_ITEMS));
-      }
-      if (savedActivity) setActivityLog(JSON.parse(savedActivity));
+
+      await Promise.all([fetchItems(), fetchActivity()]);
     } catch (e) {
       console.error("Failed to load preferences", e);
-      setItems(SEED_ITEMS);
     } finally {
       setIsLoading(false);
     }
   }
 
-  function login(username: string, password: string, role: UserRole): boolean {
-    const userConfig = DEFAULT_USERS[username];
-    if (userConfig && userConfig.password === password) {
-      const newUser: User = { username, role, displayName: userConfig.displayName };
+  async function login(username: string, password: string, role: UserRole): Promise<boolean> {
+    try {
+      const res = await apiRequest("POST", "/api/auth/login", { username, password });
+      const userData = await res.json();
+      const newUser: User = {
+        id: userData.id,
+        username: userData.username,
+        role: userData.role as UserRole,
+        displayName: userData.displayName,
+      };
       setUser(newUser);
-      AsyncStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(newUser));
+      await AsyncStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(newUser));
+      await refreshData();
       return true;
+    } catch (e) {
+      console.error("Login failed", e);
+      return false;
     }
-    return false;
   }
 
   function logout() {
@@ -256,52 +167,48 @@ export function AppProvider({ children }: { children: ReactNode }) {
     AsyncStorage.setItem(STORAGE_KEYS.THEME, newTheme);
   }
 
-  function generateId(): string {
-    return Date.now().toString() + Math.random().toString(36).substr(2, 9);
+  async function addItem(item: Omit<InventoryItem, "id" | "createdAt" | "updatedAt">) {
+    try {
+      await apiRequest("POST", "/api/inventory", item);
+      await apiRequest("POST", "/api/activity", {
+        action: "added",
+        itemName: item.name,
+        userName: user?.displayName || "Unknown",
+      });
+      await refreshData();
+    } catch (e) {
+      console.error("Failed to add item", e);
+    }
   }
 
-  function addActivityEntry(action: string, itemName: string) {
-    const entry: ActivityLog = {
-      id: generateId(),
-      action,
-      itemName,
-      user: user?.displayName || "Unknown",
-      timestamp: new Date().toISOString(),
-    };
-    const updated = [entry, ...activityLog].slice(0, 50);
-    setActivityLog(updated);
-    AsyncStorage.setItem(STORAGE_KEYS.ACTIVITY, JSON.stringify(updated));
+  async function updateItem(id: string, updates: Partial<InventoryItem>) {
+    try {
+      const res = await apiRequest("PUT", `/api/inventory/${id}`, updates);
+      const updated = await res.json();
+      await apiRequest("POST", "/api/activity", {
+        action: "updated",
+        itemName: updated.name,
+        userName: user?.displayName || "Unknown",
+      });
+      await refreshData();
+    } catch (e) {
+      console.error("Failed to update item", e);
+    }
   }
 
-  function addItem(item: Omit<InventoryItem, "id" | "createdAt" | "updatedAt">) {
-    const newItem: InventoryItem = {
-      ...item,
-      id: generateId(),
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    const updated = [...items, newItem];
-    setItems(updated);
-    AsyncStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(updated));
-    addActivityEntry("added", item.name);
-  }
-
-  function updateItem(id: string, updates: Partial<InventoryItem>) {
-    const updated = items.map((item) =>
-      item.id === id ? { ...item, ...updates, updatedAt: new Date().toISOString() } : item
-    );
-    setItems(updated);
-    AsyncStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(updated));
-    const itemName = updated.find((i) => i.id === id)?.name || "Item";
-    addActivityEntry("updated", itemName);
-  }
-
-  function deleteItem(id: string) {
-    const itemName = items.find((i) => i.id === id)?.name || "Item";
-    const updated = items.filter((item) => item.id !== id);
-    setItems(updated);
-    AsyncStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(updated));
-    addActivityEntry("deleted", itemName);
+  async function deleteItem(id: string) {
+    try {
+      const itemName = items.find((i) => i.id === id)?.name || "Item";
+      await apiRequest("DELETE", `/api/inventory/${id}`);
+      await apiRequest("POST", "/api/activity", {
+        action: "deleted",
+        itemName,
+        userName: user?.displayName || "Unknown",
+      });
+      await refreshData();
+    } catch (e) {
+      console.error("Failed to delete item", e);
+    }
   }
 
   const t = getTranslations(language);
@@ -331,6 +238,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       canDelete,
       canAdd,
       isLoading,
+      refreshData,
     }),
     [user, language, theme, items, activityLog, isLoading]
   );

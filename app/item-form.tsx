@@ -48,7 +48,7 @@ export default function ItemFormScreen() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!validate()) return;
     if (Platform.OS !== "web") {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -66,12 +66,16 @@ export default function ItemFormScreen() {
       notes: notes.trim(),
     };
 
-    if (isEdit && id) {
-      updateItem(id, itemData);
-    } else {
-      addItem(itemData);
+    try {
+      if (isEdit && id) {
+        await updateItem(id, itemData);
+      } else {
+        await addItem(itemData);
+      }
+      router.back();
+    } catch (e) {
+      console.error("Save failed", e);
     }
-    router.back();
   };
 
   const webTopInset = Platform.OS === "web" ? 67 : 0;

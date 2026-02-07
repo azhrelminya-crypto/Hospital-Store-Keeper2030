@@ -53,22 +53,25 @@ export default function LoginScreen() {
 
   if (user) return null;
 
-  const handleLogin = () => {
+  const handleLogin = async () => {
     if (!username.trim() || !password.trim()) {
       setError(t.common.required);
       return;
     }
     setLoggingIn(true);
     setError("");
-    setTimeout(() => {
-      const success = login(username.trim(), password.trim(), selectedRole);
+    try {
+      const success = await login(username.trim(), password.trim(), selectedRole);
       if (success) {
         router.replace("/(main)");
       } else {
         setError(t.auth.invalidCredentials);
       }
+    } catch (e) {
+      setError(t.auth.invalidCredentials);
+    } finally {
       setLoggingIn(false);
-    }, 500);
+    }
   };
 
   const webTopInset = Platform.OS === "web" ? 67 : 0;
