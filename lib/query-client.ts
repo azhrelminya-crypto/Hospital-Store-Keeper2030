@@ -9,10 +9,11 @@ export function getApiUrl(): string {
   let host = process.env.EXPO_PUBLIC_DOMAIN;
 
   if (!host) {
-    throw new Error("EXPO_PUBLIC_DOMAIN is not set");
+    // Default to localhost:5000 for local development if not set
+    host = "localhost:5000";
   }
 
-  let url = new URL(`https://${host}`);
+  let url = new URL(`http://${host}`);
 
   return url.href;
 }

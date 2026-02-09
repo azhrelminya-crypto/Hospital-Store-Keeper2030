@@ -1,3 +1,4 @@
+import "dotenv/config";
 import express from "express";
 import type { Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
@@ -35,7 +36,10 @@ function setupCors(app: express.Application) {
       origin?.startsWith("http://localhost:") ||
       origin?.startsWith("http://127.0.0.1:");
 
-    if (origin && (origins.has(origin) || isLocalhost)) {
+    const expoPublicDomain = process.env.EXPO_PUBLIC_DOMAIN;
+    const isLocalNetwork = expoPublicDomain && origin?.startsWith(`http://${expoPublicDomain.split(':')[0]}:`);
+
+    if (origin && (origins.has(origin) || isLocalhost || isLocalNetwork)) {
       res.header("Access-Control-Allow-Origin", origin);
       res.header(
         "Access-Control-Allow-Methods",
@@ -231,11 +235,12 @@ function setupErrorHandler(app: express.Application) {
   setupBodyParsing(app);
   setupRequestLogging(app);
 
+  // Register API routes BEFORE Expo/Landing page to ensure they have priority
+  const server = await registerRoutes(app);
+
   configureExpoAndLanding(app);
 
   await seedDatabase();
-
-  const server = await registerRoutes(app);
 
   setupErrorHandler(app);
 
@@ -244,7 +249,6 @@ function setupErrorHandler(app: express.Application) {
     {
       port,
       host: "0.0.0.0",
-      reusePort: true,
     },
     () => {
       log(`express server serving on port ${port}`);

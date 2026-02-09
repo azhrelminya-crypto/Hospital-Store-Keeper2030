@@ -3,6 +3,10 @@ import { createServer, type Server } from "node:http";
 import { storage } from "./storage";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  app.get("/api/ping", (_req, res) => {
+    res.json({ message: "pong", timestamp: new Date().toISOString() });
+  });
+
   app.post("/api/auth/login", async (req, res) => {
     try {
       const { username, password } = req.body;
@@ -102,6 +106,107 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.status(201).json(log);
     } catch (error) {
       console.error("Create activity error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/users", async (req, res) => {
+    try {
+      const { requesterId, ...userData } = req.body;
+      if (!requesterId) {
+        return res.status(401).json({ message: "Unauthorized: Requester ID is missing" });
+      }
+
+      const requester = await storage.getUser(requesterId);
+      if (!requester || requester.role !== "admin") {
+        return res.status(403).json({ message: "Forbidden: Only admins can create users" });
+      }
+
+      const existingUser = await storage.getUserByUsername(userData.username);
+      if (existingUser) {
+        return res.status(400).json({ message: "Username already exists" });
+      }
+
+      const newUser = await storage.createUser(userData);
+      return res.status(201).json(newUser);
+    } catch (error) {
+      console.error("Create user error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/users", async (req, res) => {
+    try {
+      const requesterId = req.query.requesterId as string;
+      console.log(`[GET /api/users] Request received with requesterId: ${requesterId}`);
+
+      if (!requesterId) {
+        console.warn("[GET /api/users] Missing requesterId");
+        return res.status(401).json({ message: "Unauthorized: Requester ID is missing" });
+      }
+
+      const requester = await storage.getUser(requesterId);
+      if (!requester) {
+        console.warn(`[GET /api/users] Requester not found for ID: ${requesterId}`);
+        return res.status(403).json({ message: "Forbidden: User not found" });
+      }
+
+      if (requester.role !== "admin") {
+        console.warn(`[GET /api/users] User ${requester.username} is not an admin (Role: ${requester.role})`);
+        return res.status(403).json({ message: "Forbidden: Only admins can view users" });
+      }
+
+      const users = await storage.getUsers();
+      console.log(`[GET /api/users] Returning ${users.length} users`);
+      return res.json(users);
+    } catch (error) {
+      console.error("Get users error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.put("/api/users/:id", async (req, res) => {
+    try {
+      const { requesterId, ...userData } = req.body;
+      if (!requesterId) {
+        return res.status(401).json({ message: "Unauthorized: Requester ID is missing" });
+      }
+
+      const requester = await storage.getUser(requesterId);
+      if (!requester || requester.role !== "admin") {
+        return res.status(403).json({ message: "Forbidden: Only admins can update users" });
+      }
+
+      const updated = await storage.updateUser(req.params.id, userData);
+      if (!updated) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      return res.json(updated);
+    } catch (error) {
+      console.error("Update user error:", error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/users/:id", async (req, res) => {
+    try {
+      const requesterId = req.query.requesterId as string;
+      if (!requesterId) {
+        return res.status(401).json({ message: "Unauthorized: Requester ID is missing" });
+      }
+
+      const requester = await storage.getUser(requesterId);
+      if (!requester || requester.role !== "admin") {
+        return res.status(403).json({ message: "Forbidden: Only admins can delete users" });
+      }
+
+      const success = await storage.deleteUser(req.params.id);
+      if (!success) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      return res.json({ success: true });
+    } catch (error) {
+      console.error("Delete user error:", error);
       return res.status(500).json({ message: "Internal server error" });
     }
   });

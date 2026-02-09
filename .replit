@@ -21,6 +21,10 @@ externalPort = 80
 localPort = 8082
 externalPort = 3001
 
+[[ports]]
+localPort = 8083
+externalPort = 3000
+
 [env]
 PORT = "5000"
 
@@ -72,3 +76,8 @@ task = "shell.exec"
 args = "npm run expo:dev"
 waitForPort = 8081
 ensurePreviewReachable = "/status"
+
+[userenv]
+
+[userenv.shared]
+DATABASE_URL = "postgresql://neondb_owner:npg_AHbMw5WvQKc4@ep-lucky-boat-aivedpo7-pooler.c-4.us-east-1.aws.neon.tech/neondb?sslmode=require"

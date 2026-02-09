@@ -146,6 +146,44 @@ export default function SettingsScreen() {
           </Pressable>
         </View>
 
+        {user?.role === "admin" && (
+          <>
+            <Text style={[styles.sectionLabel, { color: colors.textSecondary, fontFamily: "Cairo_600SemiBold", textAlign: rtl ? "right" : "left" }]}>
+              {t.settings.userManagement}
+            </Text>
+            <View style={[styles.settingsGroup, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
+              <Pressable
+                onPress={() => router.push("/users-list")}
+                style={[
+                  styles.settingRow,
+                  { flexDirection: rtl ? "row-reverse" : "row" },
+                  { borderBottomWidth: 1, borderBottomColor: colors.border },
+                ]}
+              >
+                <View style={[styles.settingIcon, { backgroundColor: "#E0F2FE" }]}>
+                  <Ionicons name="people-outline" size={18} color="#0284C7" />
+                </View>
+                <Text style={[styles.settingLabel, { color: colors.text, fontFamily: "Cairo_600SemiBold", flex: 1, textAlign: rtl ? "right" : "left" }]}>
+                  {t.settings.usersList}
+                </Text>
+                <Ionicons name={rtl ? "chevron-back" : "chevron-forward"} size={18} color={colors.textTertiary} />
+              </Pressable>
+              <Pressable
+                onPress={() => router.push("/add-user")}
+                style={[styles.settingRow, { flexDirection: rtl ? "row-reverse" : "row" }]}
+              >
+                <View style={[styles.settingIcon, { backgroundColor: "#E0F2FE" }]}>
+                  <Ionicons name="person-add-outline" size={18} color="#0284C7" />
+                </View>
+                <Text style={[styles.settingLabel, { color: colors.text, fontFamily: "Cairo_600SemiBold", flex: 1, textAlign: rtl ? "right" : "left" }]}>
+                  {t.settings.addUser}
+                </Text>
+                <Ionicons name={rtl ? "chevron-back" : "chevron-forward"} size={18} color={colors.textTertiary} />
+              </Pressable>
+            </View>
+          </>
+        )}
+
         <Text style={[styles.sectionLabel, { color: colors.textSecondary, fontFamily: "Cairo_600SemiBold", textAlign: rtl ? "right" : "left" }]}>
           {t.settings.account}
         </Text>

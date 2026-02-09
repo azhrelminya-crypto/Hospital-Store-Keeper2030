@@ -206,9 +206,11 @@ export default function DashboardScreen() {
                     ]}
                     numberOfLines={1}
                   >
-                    {log.user}{" "}
+                    {log.userName}{" "}
                     <Text style={{ color: colors.textSecondary }}>
-                      {log.action}
+                      {log.action === "added" ? (rtl ? "أضاف" : "added") : 
+                       log.action === "updated" ? (rtl ? "عدّل" : "updated") : 
+                       log.action === "deleted" ? (rtl ? "حذف" : "deleted") : log.action}
                     </Text>{" "}
                     {log.itemName}
                   </Text>
